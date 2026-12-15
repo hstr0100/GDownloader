@@ -92,9 +92,11 @@ public final class MediaInfoPopup {
     private boolean previewMouseOver;
 
     private JDialog activeDetails;
+    private QueueEntry activeDetailsEntry;
     private Rectangle detailsBounds;
 
     private JDialog activeFormatSelector;
+    private QueueEntry activeFormatSelectorEntry;
     private Point formatSelectorLocation;
     private int formatSelectorHeight = FORMAT_SELECTOR_DEFAULT_HEIGHT;
     private boolean formatSelectorUserResized = false;
@@ -109,6 +111,29 @@ public final class MediaInfoPopup {
 
     public static void showFormatSelector(GUIManager manager, QueueEntry entry) {
         getInstance(manager).doShowFormatSelector(entry);
+    }
+
+    public static void refreshOpenWindows(GUIManager manager, QueueEntry entry) {
+        getInstance(manager).doRefreshOpenWindows(entry);
+    }
+
+    private void doRefreshOpenWindows(QueueEntry entry) {
+        runOnEDT(() -> {
+            MediaInfo info = entry.getMediaInfo();
+            if (info == null || !info.isValid()) {
+                return;
+            }
+
+            if (activeDetails != null && activeDetailsEntry == entry) {
+                closeDetails();
+                doShowDetails(entry);
+            }
+
+            if (activeFormatSelector != null && activeFormatSelectorEntry == entry) {
+                closeFormatSelector();
+                doShowFormatSelector(entry);
+            }
+        });
     }
 
     private void doShowFormatSelector(QueueEntry entry) {
@@ -135,6 +160,7 @@ public final class MediaInfoPopup {
 
             openWindows.add(dialog);
             activeFormatSelector = dialog;
+            activeFormatSelectorEntry = entry;
 
             showWindowSafely(dialog);
         });
@@ -173,6 +199,7 @@ public final class MediaInfoPopup {
 
                 if (activeFormatSelector == dialog) {
                     activeFormatSelector = null;
+                    activeFormatSelectorEntry = null;
                 }
             }
         });
@@ -249,6 +276,7 @@ public final class MediaInfoPopup {
 
             activeFormatSelector.dispose();
             activeFormatSelector = null;
+            activeFormatSelectorEntry = null;
         }
     }
 
@@ -344,6 +372,7 @@ public final class MediaInfoPopup {
             JDialog dialog = buildDetailsDialog(entry, info);
             openWindows.add(dialog);
             activeDetails = dialog;
+            activeDetailsEntry = entry;
             showWindowSafely(dialog);
         });
     }
@@ -401,6 +430,7 @@ public final class MediaInfoPopup {
             openWindows.remove(activeDetails);
             activeDetails.dispose();
             activeDetails = null;
+            activeDetailsEntry = null;
         }
     }
 
@@ -544,6 +574,7 @@ public final class MediaInfoPopup {
 
                 if (activeDetails == dialog) {
                     activeDetails = null;
+                    activeDetailsEntry = null;
                 }
             }
         });

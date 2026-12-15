@@ -35,7 +35,7 @@ public class DirectoryDeduplicator {
 
     // We're pretty light-weight on memory so far, even while using pure Java collections.
     // We're safe to push this one a bit.
-    private static final LRUCache<File, String> HASH_CACHE = new LRUCache<>(2000);
+    private static final LRUCache<String, String> HASH_CACHE = new LRUCache<>(2000);
 
     /**
      * Deduplicates the specified directory using XXHash64
@@ -108,12 +108,14 @@ public class DirectoryDeduplicator {
      * Calculates the XXHash64 hash of a file.
      */
     private static String getFileHash(File file) throws RuntimeException {
-        return HASH_CACHE.computeIfAbsent(file, (key) -> {
+        String cacheKey = file.getAbsolutePath() + ":" + file.length() + ":" + file.lastModified();
+
+        return HASH_CACHE.computeIfAbsent(cacheKey, (key) -> {
             try {
                 XXHash64 digest = new XXHash64(0);
                 // Use a buffered reader with a generous buffer size to avoid some nasty I/O trashing here
                 try (BufferedInputStream bis
-                    = new BufferedInputStream(new FileInputStream(key))) {
+                    = new BufferedInputStream(new FileInputStream(file))) {
                     byte[] byteArray = new byte[BUFFER_SIZE];
 
                     int bytesRead;

@@ -27,7 +27,6 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -119,17 +118,17 @@ public class QueueEntry implements ICheckpointable<Long> {
     private Long currentSequence;
 
     @Setter
-    private DownloaderIdEnum currentDownloader;
+    private volatile DownloaderIdEnum currentDownloader;
 
-    private DownloadTypeEnum currentDownloadType;
+    private volatile DownloadTypeEnum currentDownloadType;
 
-    private QueueCategoryEnum currentQueueCategory;
+    private volatile QueueCategoryEnum currentQueueCategory;
 
     private DownloadPriorityEnum downloadPriority
         = DownloadPriorityEnum.NORMAL;
 
-    private DownloadStatusEnum downloadStatus;
-    private String lastStatusMessage;
+    private volatile DownloadStatusEnum downloadStatus;
+    private volatile String lastStatusMessage;
 
     private final AtomicBoolean downloadStarted = new AtomicBoolean(false);
     private final AtomicBoolean downloadSkipped = new AtomicBoolean(false);
@@ -148,7 +147,7 @@ public class QueueEntry implements ICheckpointable<Long> {
 
     @Setter
     private File tmpDirectory;
-    private final Set<File> finalMediaFiles = new HashSet<>();
+    private final Set<File> finalMediaFiles = ConcurrentHashMap.newKeySet();
 
     @Setter
     private Process process;
@@ -555,6 +554,15 @@ public class QueueEntry implements ICheckpointable<Long> {
     public void refreshLabelIfNeeded() {
         if (labelNeedsRefresh.compareAndSet(true, false)) {
             updateStatus(downloadStatus, lastStatusMessage, false);
+        }
+    }
+
+    public void refreshStatusDisplay() {
+        DownloadStatusEnum status = downloadStatus;
+        String message = lastStatusMessage;
+
+        if (status != null && notNullOrEmpty(message)) {
+            updateStatus(status, message, false);
         }
     }
 
@@ -1026,6 +1034,12 @@ public class QueueEntry implements ICheckpointable<Long> {
                     .collect(Collectors.toList());
 
                 main.getClipboardManager().copyTextToClipboard(finalText);
+            }));
+        menu.put(l10n("gui.refresh_metadata"),
+            new MultiActionMenuEntry<>(() -> this, (entries) -> {
+                for (QueueEntry entry : entries) {
+                    manager.refreshMetadata(entry);
+                }
             }));
 
         NestedMenuEntry downloadersSubmenu = new NestedMenuEntry();

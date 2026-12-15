@@ -1310,6 +1310,85 @@ public class SettingsPanel {
             .setter(settings::setReadCookiesFromCookiesTxt)
             .build());
 
+        {
+            JLabel label = createLabel("settings.custom_cookies_path", LIGHT_TEXT);
+
+            UIColors background = resolveColor(panel);
+            JPanel wrapperPanel = new JPanel(new GridBagLayout());
+            wrapperPanel.setBackground(color(background));
+
+            GridBagConstraints gbcPanel = new GridBagConstraints();
+            gbcPanel.anchor = GridBagConstraints.WEST;
+            gbcPanel.fill = GridBagConstraints.HORIZONTAL;
+
+            JTextField cookiesPathField = new JTextField(20);
+            cookiesPathField.setText(settings.getCustomCookiesPath());
+            cookiesPathField.setForeground(color(TEXT_AREA_FOREGROUND));
+            cookiesPathField.setBackground(color(TEXT_AREA_BACKGROUND));
+            cookiesPathField.setBorder(BorderFactory.createEmptyBorder(5, 5, 5, 5));
+
+            cookiesPathField.getDocument().addDocumentListener(new DocumentListener() {
+                @Override
+                public void changedUpdate(DocumentEvent e) {
+                    settings.setCustomCookiesPath(cookiesPathField.getText());
+                }
+
+                @Override
+                public void removeUpdate(DocumentEvent e) {
+                    settings.setCustomCookiesPath(cookiesPathField.getText());
+                }
+
+                @Override
+                public void insertUpdate(DocumentEvent e) {
+                    settings.setCustomCookiesPath(cookiesPathField.getText());
+                }
+            });
+
+            gbcPanel.gridx = 0;
+            gbcPanel.gridwidth = 1;
+            gbcPanel.weightx = 0.9;
+            wrapperPanel.add(cookiesPathField, gbcPanel);
+
+            JButton selectButton = createButton(
+                "settings.select_cookies_file",
+                "settings.select_cookies_file.tooltip",
+                COMBO_BOX_BUTTON_FOREGROUND,
+                BACKGROUND,
+                BUTTON_HOVER);
+
+            selectButton.addActionListener((ActionEvent e) -> {
+                JFileChooser fileChooser = new JFileChooser();
+                fileChooser.setFileSelectionMode(JFileChooser.FILES_ONLY);
+                fileChooser.setFileFilter(new FileNameExtensionFilter(l10n("gui.file_chooser.cookies"), "txt"));
+
+                String currentPath = settings.getCustomCookiesPath();
+                if (notNullOrEmpty(currentPath)) {
+                    File currentFile = new File(currentPath);
+                    if (currentFile.getParentFile() != null && currentFile.getParentFile().isDirectory()) {
+                        fileChooser.setCurrentDirectory(currentFile.getParentFile());
+                        fileChooser.setSelectedFile(currentFile);
+                    }
+                }
+
+                int result = fileChooser.showOpenDialog(null);
+                if (result == JFileChooser.APPROVE_OPTION) {
+                    cookiesPathField.setText(fileChooser.getSelectedFile().getAbsolutePath());
+                }
+            });
+
+            selectButton.setPreferredSize(new Dimension(30, cookiesPathField.getPreferredSize().height));
+
+            cookiesPathField.putClientProperty("associated-label", label);
+            selectButton.putClientProperty("associated-label", label);
+
+            gbcPanel.gridx = 1;
+            gbcPanel.weightx = 0.1;
+            gbcPanel.insets = new Insets(0, 10, 0, 0);
+            wrapperPanel.add(selectButton, gbcPanel);
+
+            wrapComponentRow(panel, label, wrapperPanel, background);
+        }
+
         addCheckBox(panel, CheckBoxBuilder.builder()
             .background(resolveColor(panel))
             .labelKey("settings.impersonate_browser")

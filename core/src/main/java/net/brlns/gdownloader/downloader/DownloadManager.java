@@ -23,6 +23,7 @@ import java.io.File;
 import java.util.*;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -121,7 +122,8 @@ public class DownloadManager implements IEvent, AutoCloseable {
     private final ReentrantLock linkCaptureLock = new ReentrantLock(true);// Fair-mode reentrant lock
 
     private final AtomicInteger currentlyQueryingCount = new AtomicInteger();
-    private final Queue<QueueEntry> metadataQueryQueue = new ConcurrentLinkedQueue<>();
+    private final Queue<MetadataQueryRequest> metadataQueryQueue = new ConcurrentLinkedQueue<>();
+    private final Set<Long> metadataRefreshInFlight = ConcurrentHashMap.newKeySet();
 
     private final DownloadSequencer sequencer = new DownloadSequencer();
 
@@ -434,9 +436,14 @@ public class DownloadManager implements IEvent, AutoCloseable {
         boolean force, PlayListOptionEnum playlistOption) {
         CompletableFuture<Boolean> future = new CompletableFuture<>();
 
+        if (downloadsBlocked.get() || inputUrl == null) {
+            future.complete(false);
+            return future;
+        }
+
         List<AbstractDownloader> compatibleDownloaders = getCompatibleDownloaders(inputUrl);
 
-        if (downloadsBlocked.get() || inputUrl == null || compatibleDownloaders.isEmpty()) {
+        if (compatibleDownloaders.isEmpty()) {
             future.complete(false);
             return future;
         }
@@ -1131,10 +1138,14 @@ public class DownloadManager implements IEvent, AutoCloseable {
 
         if (!metadataQueryQueue.isEmpty()) {
             if (currentlyQueryingCount.get() < main.getConfig().getMaxSimultaneousQueryMetadataTasks()) {
-                QueueEntry entry = metadataQueryQueue.poll();
+                MetadataQueryRequest request = metadataQueryQueue.poll();
 
-                if (!entry.getCancelHook().get()) {
-                    submitQueryMetadataTask(entry);
+                if (request != null) {
+                    if (!request.entry().getCancelHook().get()) {
+                        submitQueryMetadataTask(request);
+                    } else if (request.manual()) {
+                        finishManualMetadataRefresh(request, false);
+                    }
                 }
             }
         }
@@ -1523,17 +1534,43 @@ public class DownloadManager implements IEvent, AutoCloseable {
             return;
         }
 
-        metadataQueryQueue.offer(queueEntry);
+        metadataQueryQueue.offer(new MetadataQueryRequest(queueEntry, false, null, null, false));
     }
 
-    private void submitQueryMetadataTask(QueueEntry queueEntry) {
-        if (!main.getConfig().isQueryMetadata()) {
+    public void refreshMetadata(QueueEntry queueEntry) {
+        if (queueEntry == null || queueEntry.getMediaCard().isClosed()) {
+            return;
+        }
+
+        if (!metadataRefreshInFlight.add(queueEntry.getDownloadId())) {
+            return;
+        }
+
+        DownloadStatusEnum previousStatus = queueEntry.getDownloadStatus();
+        String previousMessage = queueEntry.getLastStatusMessage();
+        QueueCategoryEnum category = queueEntry.getCurrentQueueCategory();
+        boolean showStatus = category != null && category != RUNNING;
+
+        if (showStatus) {
+            queueEntry.updateStatus(DownloadStatusEnum.QUERYING,
+                l10n("gui.download_status.refreshing_metadata"));
+        }
+
+        metadataQueryQueue.offer(new MetadataQueryRequest(
+            queueEntry, true, previousStatus, previousMessage, showStatus));
+    }
+
+    private void submitQueryMetadataTask(MetadataQueryRequest request) {
+        QueueEntry queueEntry = request.entry();
+
+        if (!request.manual() && !main.getConfig().isQueryMetadata()) {
             return;
         }
 
         currentlyQueryingCount.incrementAndGet();
 
         spawn(() -> {
+            boolean success = false;
             try {
                 if (queueEntry.getCancelHook().get()) {
                     return;
@@ -1544,24 +1581,59 @@ public class DownloadManager implements IEvent, AutoCloseable {
                     if (downloader.tryQueryMetadata(queueEntry)) {
                         log.debug("Metadata provided by downloader: {}", downloader.getDownloaderId());
                         handledByDownloader = true;
+                        success = true;
                         break;
                     }
                 }
 
                 if (!handledByDownloader) {
-                    tryQueryMetadata(queueEntry);
+                    success = tryQueryMetadata(queueEntry);
                 }
 
                 queueEntry.markQueried();
 
-                if (queueEntry.getDownloadStatus() == DownloadStatusEnum.QUERYING) {
+                if (!request.manual() && queueEntry.getDownloadStatus() == DownloadStatusEnum.QUERYING) {
                     queueEntry.updateStatus(DownloadStatusEnum.QUEUED,
                         l10n("gui.download_status.not_started"));
                 }
             } finally {
                 currentlyQueryingCount.decrementAndGet();
+
+                if (request.manual()) {
+                    finishManualMetadataRefresh(request, success);
+                }
             }
         });
+    }
+
+    private void finishManualMetadataRefresh(MetadataQueryRequest request, boolean success) {
+        QueueEntry queueEntry = request.entry();
+
+        metadataRefreshInFlight.remove(queueEntry.getDownloadId());
+
+        if (queueEntry.getMediaCard().isClosed()) {
+            return;
+        }
+
+        if (request.showStatus() && request.restoreStatus() != null) {
+            String message = notNullOrEmpty(request.restoreMessage())
+                ? request.restoreMessage() : request.restoreStatus().getDisplayName();
+
+            queueEntry.updateStatus(request.restoreStatus(), message, false);
+        } else {
+            queueEntry.refreshStatusDisplay();
+        }
+
+        if (success) {
+            queueEntry.updateMediaRightClickOptions();
+            queueEntry.updateExtraRightClickOptions();
+
+            if (sequencer.contains(queueEntry)) {
+                saveCheckpoint(queueEntry);
+            }
+
+            MediaInfoPopup.refreshOpenWindows(main.getGuiManager(), queueEntry);
+        }
     }
 
     protected void resetDownload(QueueEntry queueEntry) {
@@ -2052,6 +2124,11 @@ public class DownloadManager implements IEvent, AutoCloseable {
         for (AbstractDownloader downloader : downloaders) {
             downloader.close();
         }
+    }
+
+    private record MetadataQueryRequest(QueueEntry entry, boolean manual,
+        DownloadStatusEnum restoreStatus, String restoreMessage, boolean showStatus) {
+
     }
 
     private record PendingRemoval(QueueEntry entry, CloseReasonEnum reason) {

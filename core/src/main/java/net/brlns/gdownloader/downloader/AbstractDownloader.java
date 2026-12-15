@@ -190,6 +190,16 @@ public abstract class AbstractDownloader {
     }
 
     protected File getCookieJarFileLocation() {
+        String customPath = main.getConfig().getCustomCookiesPath();
+        if (notNullOrEmpty(customPath)) {
+            File customFile = new File(customPath);
+            if (customFile.isFile() && customFile.canRead()) {
+                return customFile;
+            }
+
+            log.warn("Custom cookies.txt location is not readable, falling back to default: {}", customPath);
+        }
+
         return new File(GDownloader.getWorkDirectory(),
             getDownloaderId().getDisplayName() + "_cookies.txt");
     }

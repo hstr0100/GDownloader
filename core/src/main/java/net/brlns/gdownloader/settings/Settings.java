@@ -110,6 +110,9 @@ public class Settings {
     @JsonProperty("ReadCookiesFromCookiesTxt")
     private boolean readCookiesFromCookiesTxt = true;
 
+    @JsonProperty("CustomCookiesPath")
+    private String customCookiesPath = "";
+
     @JsonProperty("BrowserForCookies")
     private BrowserEnum browser = BrowserEnum.UNSET;
 

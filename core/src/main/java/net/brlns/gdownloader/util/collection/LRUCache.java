@@ -62,11 +62,11 @@ public class LRUCache<K, V> {
     }
 
     public V get(K key) {
-        lock.readLock().lock();
+        lock.writeLock().lock();
         try {
             return backingMap.get(key);
         } finally {
-            lock.readLock().unlock();
+            lock.writeLock().unlock();
         }
     }
 
