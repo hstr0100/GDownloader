@@ -290,7 +290,7 @@ public class CyberdropDlDownloader extends AbstractDownloader {
         File tmpPath = entry.getTmpDirectory();
 
         if (tmpPath != null && new File(tmpPath, LOGS_DIRECTORY_NAME).exists()) {
-            processMediaFiles(entry);
+            processMediaFiles(entry, false);
 
             entry.cleanDirectories();
         }
@@ -298,6 +298,10 @@ public class CyberdropDlDownloader extends AbstractDownloader {
 
     @Override
     protected void processMediaFiles(QueueEntry entry) {
+        processMediaFiles(entry, true);
+    }
+
+    private void processMediaFiles(QueueEntry entry, boolean updateStatus) {
         File finalPath = resolveOutputDirectory(entry);
 
         File tmpPath = entry.getTmpDirectory();
@@ -359,7 +363,9 @@ public class CyberdropDlDownloader extends AbstractDownloader {
                 entry.getFinalMediaFiles().add(deepestFile);
 
                 if (settings().isFileDeduplication()) {
-                    entry.updateStatus(DownloadStatusEnum.DEDUPLICATING, l10n("gui.deduplication.deduplicating"));
+                    if (updateStatus) {
+                        entry.updateStatus(DownloadStatusEnum.DEDUPLICATING, l10n("gui.deduplication.deduplicating"));
+                    }
 
                     DirectoryDeduplicator.deduplicateDirectory(deepestFile);
                     entry.getFinalMediaFiles().removeIf(file -> !file.exists());
