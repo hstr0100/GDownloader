@@ -194,7 +194,8 @@ jobs:
           - JAVA_VERSION: 25
             GRADLE_ARCH: arm64
 
-    if: startsWith(github.ref, 'refs/tags/')
+    if: false
+    #if: startsWith(github.ref, 'refs/tags/')
     runs-on: macos-15
     steps:
       - name: Checkout repository
@@ -235,7 +236,8 @@ jobs:
   release:
     name: Create Release
     if: startsWith(github.ref, 'refs/tags/')
-    needs: [build-linux, build-windows, build-macos]
+    #needs: [build-linux, build-windows, build-macos]
+    needs: [build-linux, build-windows]
     runs-on: ubuntu-latest
     permissions:
       contents: write
