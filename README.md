@@ -19,7 +19,7 @@ It supports various platforms such as YouTube, Crunchyroll, Twitch, X/Twitter, S
 - Multiple customizable settings to best suit your usage style
 - Embeds thumbnails and subtitles in the resulting media files, when available
 - Easy toggles for downloading audio, video, or both
-- Available in four languages: en-US, pt-BR, es-MX and zh-CN
+- Available in five languages: en-US, pt-BR, es-MX, zh-CN and ko-KR
 
 ## Motivation
 
