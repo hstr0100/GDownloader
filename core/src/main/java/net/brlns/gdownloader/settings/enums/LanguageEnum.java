@@ -27,7 +27,8 @@ public enum LanguageEnum implements ISettingsEnum {
     ENGLISH(Locale.ENGLISH),
     BRAZIL_PORTUGUESE(Locale.of("pt", "BR")),
     MEXICAN_SPANISH(Locale.of("es", "MX")),
-    SIMPLIFIED_CHINESE(Locale.of("zh", "CN"));
+    SIMPLIFIED_CHINESE(Locale.of("zh", "CN")),
+    KOREAN(Locale.of("ko", "KR"));
 
     private final Locale locale;
 
